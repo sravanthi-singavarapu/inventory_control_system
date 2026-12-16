@@ -1,0 +1,5 @@
+# Core application and unit tests require Python 3.10+ standard library only.
+# Optional dependencies below power the FastAPI REST endpoint (api.py):
+fastapi>=0.115.0
+uvicorn>=0.30.0
+httpx>=0.27.0
