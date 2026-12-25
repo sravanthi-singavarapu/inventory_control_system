@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Inventory &amp; Stock Control System</title>
+  <link rel="stylesheet" href="/static/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <h1>Inventory &amp; Stock Control System</h1>
+        <p>Electronics retail catalogue, immutable stock ledger, low-stock alerts, and CSV reporting</p>
+      </div>
+      <div class="topbar-controls">
+        <label class="actor-label" for="actorSelect">Active User:</label>
+        <select id="actorSelect" aria-label="Active User"></select>
+        <button id="newUserBtn" class="btn" type="button">+ New User [Admin]</button>
+        <a id="exportCsvLink" class="btn" href="/reports/stock-csv" download="stock_report.csv">Export CSV</a>
+        <a class="btn" href="/docs" target="_blank" rel="noopener">API Docs</a>
+      </div>
+    </header>
+
+    <section class="kpi-grid" aria-label="Summary Metrics">
+      <div class="kpi-card">
+        <div class="kpi-title">Active Products</div>
+        <div id="kpiProducts" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Total Units in Stock</div>
+        <div id="kpiUnits" class="kpi-value">0</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-title">Inventory Valuation</div>
+        <div id="kpiValue" class="kpi-value">$0.00</div>
+      </div>
+      <div id="kpiLowCard" class="kpi-card clickable" title="Open Low-Stock Report">
+        <div class="kpi-title">Low-Stock Alerts</div>
+        <div id="kpiLow" class="kpi-value alert">0</div>
+      </div>
+    </section>
+
+    <nav class="tabs" role="tablist" aria-label="Views">
+      <button class="tab-btn active" data-tab="catalogue" type="button">Product Catalogue</button>
+      <button class="tab-btn" data-tab="movements" type="button">Stock Movements</button>
+      <button class="tab-btn" data-tab="lowStock" type="button">Low-Stock Report</button>
+      <button class="tab-btn" data-tab="dailySummary" type="button">Daily Summary</button>
+      <button class="tab-btn" data-tab="reorder" type="button">Reorder Suggestions</button>
+    </nav>
+
+    <!-- Tab 1: Product Catalogue -->
+    <section id="tab-catalogue" class="panel active">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input id="searchInput" type="text" placeholder="Search SKU, name, or category...">
+          <label class="checkbox-label">
+            <input id="includeInactiveChk" type="checkbox"> Include deactivated
+          </label>
+          <button id="searchBtn" class="btn" type="button">Search</button>
+          <button id="clearSearchBtn" class="btn" type="button">Clear</button>
+        </div>
+        <div class="toolbar-group">
+          <button id="addProductBtn" class="btn btn-primary" type="button">+ Add Product [Admin]</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th class="num">Unit Price</th>
+              <th class="num">Stock</th>
+              <th class="num">Reorder</th>
+              <th class="num">Stock Value</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="catalogueBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 2: Stock Movements -->
+    <section id="tab-movements" class="panel">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <input id="movSkuFilter" type="text" placeholder="Filter by SKU...">
+          <select id="movTypeFilter" aria-label="Movement Type">
+            <option value="">All Types</option>
+            <option value="IN">IN (Received)</option>
+            <option value="OUT">OUT (Issued)</option>
+          </select>
+          <label class="checkbox-label">
+            <input id="movAdjOnlyChk" type="checkbox"> Adjustments only
+          </label>
+          <input id="movLimitInput" type="number" min="1" value="100" style="width: 85px">
+          <button id="movFilterBtn" class="btn" type="button">Apply</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th>Date / Time</th>
+              <th>SKU</th>
+              <th>Product</th>
+              <th>Type</th>
+              <th class="num">Qty</th>
+              <th>By</th>
+              <th>Reference / Reason</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody id="movementsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 3: Low-Stock Report -->
+    <section id="tab-lowStock" class="panel">
+      <div class="toolbar">
+        <span class="actor-label">Active products whose stock balance is at or below their reorder level.</span>
+        <button id="refreshLowBtn" class="btn" type="button">Refresh</button>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Name</th>
+              <th>Category</th>
+              <th class="num">Unit Price</th>
+              <th class="num">Current Stock</th>
+              <th class="num">Reorder Level</th>
+              <th>Status</th>
+              <th>Quick Restock</th>
+            </tr>
+          </thead>
+          <tbody id="lowStockBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 4: Daily Movement Summary -->
+    <section id="tab-dailySummary" class="panel">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <label class="actor-label" for="dailyDateInput">Date:</label>
+          <input id="dailyDateInput" type="date">
+          <button id="loadDailyBtn" class="btn btn-primary" type="button">Load Summary</button>
+        </div>
+      </div>
+      <div id="dailySummaryTotals" class="summary-strip"></div>
+      <div class="section-subtitle">Per-Product Daily Breakdown</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Product</th>
+              <th class="num">Received (IN)</th>
+              <th class="num">Issued (OUT)</th>
+              <th class="num">Net Change</th>
+              <th class="num">Transactions</th>
+            </tr>
+          </thead>
+          <tbody id="dailyItemsBody"></tbody>
+        </table>
+      </div>
+      <div class="section-subtitle">Movements on Selected Date</div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th class="num">ID</th>
+              <th>Date / Time</th>
+              <th>SKU</th>
+              <th>Type</th>
+              <th class="num">Qty</th>
+              <th>By</th>
+              <th>Reference / Reason</th>
+            </tr>
+          </thead>
+          <tbody id="dailyMovementsBody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- Tab 5: Reorder Suggestions -->
+    <section id="tab-reorder" class="panel">
+      <div class="toolbar">
+        <div class="toolbar-group">
+          <label class="actor-label" for="reordDaysInput">Lookback Days:</label>
+          <input id="reordDaysInput" type="number" min="1" value="28" style="width: 85px">
+          <label class="actor-label" for="reordWeeksInput">Target Weeks:</label>
+          <input id="reordWeeksInput" type="number" min="0.5" step="0.5" value="2" style="width: 85px">
+          <label class="checkbox-label">
+            <input id="reordOnlyChk" type="checkbox"> Only recommended (&gt; 0)
+          </label>
+          <button id="calcReorderBtn" class="btn btn-primary" type="button">Calculate</button>
+        </div>
+      </div>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Product</th>
+              <th>Category</th>
+              <th class="num">Stock</th>
+              <th class="num">Reorder</th>
+              <th class="num">Sold (Window)</th>
+              <th class="num">Avg / Wk</th>
+              <th class="num">Target</th>
+              <th class="num">Suggested Order</th>
+              <th class="num">Est. Cost</th>
+            </tr>
+          </thead>
+          <tbody id="reorderBody"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <!-- Reusable Modal -->
+  <div id="modalBackdrop" class="modal-backdrop" role="dialog" aria-modal="true">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">Modal</h2>
+        <button id="modalCloseBtn" class="btn btn-sm" type="button">Close</button>
+      </div>
+      <form id="modalForm">
+        <div id="modalFields" class="form-grid"></div>
+        <div id="modalError" class="form-error"></div>
+        <div class="modal-actions">
+          <button id="modalCancelBtn" class="btn" type="button">Cancel</button>
+          <button id="modalSubmitBtn" class="btn btn-primary" type="submit">Save</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+  <script src="/static/app.js"></script>
+</body>
+</html>

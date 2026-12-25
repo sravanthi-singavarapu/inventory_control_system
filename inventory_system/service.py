@@ -108,6 +108,8 @@ class InventoryService:
 
         with self.db.transaction() as conn:
             self._require_role(conn, actor, allowed_roles=(UserRole.ADMIN,))
+            if self.repo.get_user_by_username(conn, cleaned_username) is not None:
+                raise ValidationError(f"User '{cleaned_username}' already exists.")
             return self.repo.create_user(conn, cleaned_username, cleaned_name, parsed_role)
 
     def _resolve_actor(self, conn, actor: Optional[str]) -> User:

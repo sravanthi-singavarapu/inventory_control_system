@@ -251,6 +251,62 @@ class InventoryApiTestCase(unittest.TestCase):
             reopened_client.close()
             reopened_app.state.service.close()
 
+    def test_web_ui_static_assets_health_users_and_autoseed(self) -> None:
+        home_res = self.client.get("/")
+        self.assertEqual(home_res.status_code, 200)
+        self.assertIn("Inventory &amp; Stock Control System", home_res.text)
+
+        css_res = self.client.get("/static/styles.css")
+        self.assertEqual(css_res.status_code, 200)
+        js_res = self.client.get("/static/app.js")
+        self.assertEqual(js_res.status_code, 200)
+
+        health_res = self.client.get("/health")
+        self.assertEqual(health_res.status_code, 200)
+        self.assertEqual(health_res.json()["status"], "ok")
+
+        # List and create users (RBAC enforced)
+        users_res = self.client.get("/users")
+        self.assertEqual(users_res.status_code, 200)
+        self.assertEqual({u["username"] for u in users_res.json()}, {"admin", "staff"})
+
+        self.assertEqual(
+            self.client.post(
+                "/users",
+                headers={"X-Actor": "staff"},
+                json={"username": "blocked", "full_name": "Blocked User", "role": "STAFF"},
+            ).status_code,
+            403,
+        )
+        created_user = self.client.post(
+            "/users",
+            headers={"X-Actor": "admin"},
+            json={"username": "manager1", "full_name": "Store Manager", "role": "ADMIN"},
+        )
+        self.assertEqual(created_user.status_code, 201)
+        self.assertEqual(created_user.json()["role"], "ADMIN")
+
+        dup_user = self.client.post(
+            "/users",
+            headers={"X-Actor": "admin"},
+            json={"username": "manager1", "full_name": "Duplicate", "role": "STAFF"},
+        )
+        self.assertEqual(dup_user.status_code, 400)
+
+        # Auto-seed populates 10 sample products on an empty database when enabled
+        seeded_db = Path(self.temp_dir.name) / "autoseed.db"
+        seeded_app = create_app(db_path=seeded_db, auto_seed=True)
+        seeded_client = TestClient(seeded_app)
+        try:
+            all_products = seeded_client.get("/products", params={"include_inactive": True})
+            self.assertEqual(all_products.status_code, 200)
+            self.assertEqual(len(all_products.json()), 10)
+            seeded_health = seeded_client.get("/health")
+            self.assertEqual(seeded_health.json()["active_products"], 9)
+        finally:
+            seeded_client.close()
+            seeded_app.state.service.close()
+
 
 if __name__ == "__main__":
     unittest.main()

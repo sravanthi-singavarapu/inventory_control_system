@@ -10,7 +10,8 @@ from tempfile import NamedTemporaryFile
 from typing import Annotated, Any, Optional
 
 from fastapi import FastAPI, Header, HTTPException, Query
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, BeforeValidator, Field
 from starlette.background import BackgroundTask
 
@@ -25,6 +26,9 @@ from inventory_system.exceptions import (
     ValidationError,
 )
 from inventory_system.service import InventoryService
+from seed_data import populate_sample_data
+
+WEB_DIR = Path(__file__).resolve().parent / "web"
 
 
 def _reject_bool(value: Any) -> Any:
@@ -70,6 +74,12 @@ class StockAdjustmentRequest(BaseModel):
     movement_at: Optional[str] = None
 
 
+class UserCreateRequest(BaseModel):
+    username: str = Field(..., min_length=1)
+    full_name: str = Field(..., min_length=1)
+    role: str = Field("STAFF", min_length=1)
+
+
 def _raise_http_error(exc: InventoryError) -> None:
     if isinstance(exc, DuplicateSKUError):
         raise HTTPException(status_code=409, detail=str(exc))
@@ -90,10 +100,20 @@ def _serialize_product(p) -> dict:
     return data
 
 
-def create_app(db_path: Optional[str | Path] = None) -> FastAPI:
+def create_app(
+    db_path: Optional[str | Path] = None,
+    auto_seed: Optional[bool] = None,
+) -> FastAPI:
     """Create and configure a FastAPI app bound to the given SQLite database."""
     resolved_db = db_path or os.environ.get("INVENTORY_DB_PATH") or DEFAULT_DB_PATH
     service = InventoryService(db_path=resolved_db)
+    should_seed = (
+        os.environ.get("INVENTORY_AUTO_SEED", "0") == "1"
+        if auto_seed is None
+        else auto_seed
+    )
+    if should_seed and not service.list_products(include_inactive=True):
+        populate_sample_data(service)
 
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
@@ -103,21 +123,63 @@ def create_app(db_path: Optional[str | Path] = None) -> FastAPI:
     app = FastAPI(
         title="Electronics Retail Inventory & Stock Control API",
         version="1.0.0",
-        description="REST API for managing product catalog, stock ledger, and inventory reports.",
+        description="Web UI and REST API for managing product catalog, stock ledger, and inventory reports.",
         lifespan=lifespan,
     )
     app.state.service = service
 
-    @app.get("/")
-    def root() -> dict:
+    if WEB_DIR.exists():
+        app.mount("/static", StaticFiles(directory=str(WEB_DIR)), name="static")
+
+    @app.get("/", response_model=None)
+    def home():
+        index_file = WEB_DIR / "index.html"
+        if index_file.exists():
+            return FileResponse(index_file, media_type="text/html")
+        return JSONResponse(
+            {
+                "service": "Inventory & Stock Control API",
+                "docs_url": "/docs",
+                "active_products": len(service.list_products(include_inactive=False)),
+            }
+        )
+
+    @app.get("/health")
+    def health() -> dict:
         try:
             return {
+                "status": "ok",
                 "service": "Inventory & Stock Control API",
                 "docs_url": "/docs",
                 "active_products": len(service.list_products(include_inactive=False)),
             }
         except InventoryError as exc:
             _raise_http_error(exc)
+
+    @app.get("/users")
+    def list_users() -> list[dict]:
+        try:
+            return [asdict(u) for u in service.list_users()]
+        except InventoryError as exc:
+            _raise_http_error(exc)
+
+    @app.post("/users", status_code=201)
+    def create_user(
+        payload: UserCreateRequest,
+        x_actor: str = Header("admin", alias="X-Actor"),
+    ) -> dict:
+        try:
+            user = service.create_user(
+                username=payload.username,
+                full_name=payload.full_name,
+                role=payload.role,
+                actor=x_actor,
+            )
+            return asdict(user)
+        except InventoryError as exc:
+            _raise_http_error(exc)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     @app.get("/products")
     def list_or_search_products(

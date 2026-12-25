@@ -22,8 +22,8 @@ A Python + SQLite inventory and stock control application built for a small elec
    - `staff` (`STAFF`): Operational access — search/view products, receive/issue stock, run reports, export CSV (blocked from altering product definitions or user accounts).
 2. **Reorder Suggestions Based on Average Weekly Sales**:
    - Computes sales velocity (non-adjustment `OUT` movements) over a configurable lookback window (default 28 days) and recommends order quantities (`reorder_level + ceil(avg_weekly_sales * target_weeks_cover) - current_stock`) to keep safety stock above the reorder threshold.
-3. **FastAPI REST Endpoint (`api.py`)**:
-   - Interactive Swagger docs at `/docs`, product lookup & management, stock receive/issue/adjust, movement history, low-stock alerts, daily summary, reorder suggestions, and downloadable CSV report.
+3. **Web Application & FastAPI REST Endpoint (`api.py` + `web/`)**:
+   - Browser dashboard served at `/` (with Product Catalogue, Stock Movements, Low-Stock Report, Daily Summary, Reorder Suggestions, User Switcher, and CSV Export), interactive Swagger docs at `/docs`, and `/health` check for cloud hosting (`Procfile` + `railway.toml`).
 
 ---
 
@@ -43,19 +43,28 @@ inventory_control_system/
 │   └── gui.py            # Tkinter desktop GUI application
 ├── tests/
 │   ├── test_inventory.py # Core unit, validation, concurrency, persistence, and acceptance tests
-│   ├── test_api.py       # FastAPI endpoint tests
+│   ├── test_api.py       # FastAPI & web UI endpoint tests
 │   └── test_gui.py       # Tkinter desktop application tests
+├── web/
+│   ├── index.html        # Browser web application dashboard
+│   ├── styles.css        # Responsive web dashboard styling
+│   └── app.js            # Interactive web UI client
 ├── data/
 │   └── inventory.db      # Sample SQLite database (auto-created/seeded)
 ├── reports/
 │   └── stock_report.csv  # Generated sample CSV report
+├── screenshots/          # Web dashboard & report UI screenshots
 ├── schema.sql            # Standalone SQLite schema, indexes, triggers, and stock view
 ├── seed_data.py          # Sample electronics catalogue and movement seeder
 ├── desktop_app.py        # Desktop GUI application entry point
 ├── Launch_Inventory_App.bat # One-click Windows desktop launcher
+├── Launch_Web_App.bat    # One-click Windows web portal launcher (http://127.0.0.1:8050)
 ├── main.py               # Application CLI entry point (supports --gui)
-├── api.py                # FastAPI REST API entry point
-├── requirements.txt      # Optional dependencies for the FastAPI endpoint
+├── api.py                # Web UI & FastAPI REST API entry point
+├── Procfile              # Cloud process startup definition
+├── railway.toml          # Railway deployment configuration
+├── requirements.txt      # Dependencies for the web app & FastAPI endpoint
+├── TEST_CASES.md         # Automated test case matrix
 └── README.md             # Project documentation
 ```
 
@@ -95,11 +104,14 @@ python main.py export --out reports/stock_report.csv
 ```
 Full CLI subcommands: `list`, `search`, `add`, `edit`, `deactivate`, `reactivate`, `receive`, `issue`, `adjust`, `movements`, `low-stock`, `daily-summary`, `reorder-suggestions`, `export`.
 
-### 4. Run the Optional FastAPI Server
-```powershell
-uvicorn api:app --reload
-```
-Then open `http://127.0.0.1:8000/docs` in your browser to test the endpoints interactively.
+### 4. Run the Web Application & FastAPI Server
+- **Windows one-click**: Double-click `Launch_Web_App.bat` (auto-installs dependencies if needed, initializes SQLite, and opens `http://127.0.0.1:8050`).
+- **Manual terminal run**:
+  ```powershell
+  pip install -r requirements.txt
+  uvicorn api:app --host 127.0.0.1 --port 8050
+  ```
+  Open `http://127.0.0.1:8050/` for the full web application, or `http://127.0.0.1:8050/docs` for Swagger API docs. Deploy to Railway directly using the included `railway.toml` and `Procfile` for a public HTTPS URL.
 
 ### 5. Run Automated Tests
 ```powershell
